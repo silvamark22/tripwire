@@ -1,0 +1,41 @@
+[Unit]
+Description=Tripwire - live fail2ban attack map
+After=network-online.target tailscaled.service fail2ban.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/tripwire.conf
+ExecStart=/usr/bin/python3 -I -B /opt/tripwire/tripwire.py
+Restart=always
+RestartSec=5
+
+# Runs as root only so it can read the root-only fail2ban log, with every
+# privilege stripped: no capabilities, read-only filesystem, no new privileges.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

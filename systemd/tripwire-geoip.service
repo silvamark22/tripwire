@@ -1,0 +1,8 @@
+[Unit]
+Description=Tripwire - refresh DB-IP GeoIP database
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tripwire/update-geoip.sh

@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripwire</title>
+<style>
+:root{
+  --bg:#04080d; --panel:#08111a; --line:#12304a; --grid:#0c1c2b;
+  --land:#0b1824; --land-edge:#1b3a55; --text:#cfe8f5; --dim:#5f7f96;
+  --cyan:#3fe0ff; --hot:#ff4d5e; --amber:#ffb547;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;align-items:center;gap:22px;padding:10px 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#071320,transparent)}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{margin:0;font:700 18px/1 var(--mono);letter-spacing:.32em;color:var(--cyan);
+  text-shadow:0 0 12px rgba(63,224,255,.45)}
+.brand span{font:11px var(--mono);color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
+.live{display:flex;align-items:center;gap:7px;font:11px var(--mono);color:var(--dim);letter-spacing:.1em}
+.live i{width:8px;height:8px;border-radius:50%;background:#2a3a48}
+.live.on i{background:var(--hot);box-shadow:0 0 10px var(--hot);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.35}}
+.stats{display:flex;gap:26px;margin-left:auto}
+.stat b{display:block;font:600 20px/1.1 var(--mono);color:var(--text);font-variant-numeric:tabular-nums}
+.stat small{font:10px var(--mono);color:var(--dim);letter-spacing:.14em;text-transform:uppercase}
+.range{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.range button{background:none;border:0;color:var(--dim);font:11px var(--mono);padding:6px 10px;cursor:pointer;letter-spacing:.08em}
+.range button.on{background:#0f2638;color:var(--cyan)}
+main{display:grid;grid-template-columns:1fr 330px;min-height:0}
+.mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;width:100%;height:100%}
+.sphere{fill:#050c14;stroke:var(--line)}
+.graticule{fill:none;stroke:var(--grid);stroke-width:.5}
+.land{fill:var(--land);stroke:var(--land-edge);stroke-width:.4}
+.dot{fill:var(--hot);fill-opacity:.55;stroke:var(--hot);stroke-opacity:.9;stroke-width:.6;cursor:pointer}
+.dot:hover{fill-opacity:.9}
+.arc{fill:none;stroke-width:1.6;stroke-linecap:round}
+.home-core{fill:var(--cyan)}
+.home-ring{fill:none;stroke:var(--cyan);stroke-width:1.2}
+.hit{pointer-events:none;fill:none;stroke:var(--amber);stroke-width:1.5}
+.homelabel{font:11px var(--mono);fill:var(--cyan);letter-spacing:.12em}
+.tip{position:absolute;pointer-events:none;background:rgba(6,14,22,.95);border:1px solid var(--line);
+  padding:8px 10px;border-radius:4px;font:12px var(--mono);display:none;max-width:260px;z-index:5}
+.tip b{color:var(--hot)}
+.empty{position:absolute;inset:auto 0 24px 0;text-align:center;font:12px var(--mono);color:var(--dim)}
+aside{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:14px 16px}
+aside h2{font:600 10px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--dim);
+  margin:4px 0 10px;display:flex;justify-content:space-between}
+section{margin-bottom:22px}
+.bar{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;margin:5px 0;font-size:12px}
+.bar .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar .n{font:12px var(--mono);color:var(--text);font-variant-numeric:tabular-nums}
+.bar .track{grid-column:2/4;height:3px;background:#0e2131;border-radius:2px;margin-top:-2px}
+.bar .fill{height:100%;background:var(--hot);border-radius:2px;box-shadow:0 0 6px rgba(255,77,94,.5)}
+.bar.jail .fill{background:var(--cyan);box-shadow:0 0 6px rgba(63,224,255,.4)}
+.flag{font-size:15px;text-align:center}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:7px 0;border-bottom:1px solid #0d1f2e;font-size:12px}
+.feed li.new{animation:flash 1.4s ease-out}
+@keyframes flash{from{background:rgba(255,77,94,.18)}to{background:transparent}}
+.feed .t{font:11px var(--mono);color:var(--dim);grid-row:span 2}
+.feed .ip{font-family:var(--mono)}
+.feed .jl{color:var(--cyan);font:11px var(--mono)}
+.feed .where{color:var(--dim)}
+.credit{font:10px var(--mono);margin:8px 0 0}
+.credit a{color:var(--dim);text-decoration:none}
+@media (max-width:900px){
+  html,body{overflow:auto;height:auto}
+  .app{height:auto;min-height:100vh}
+  header{flex-wrap:wrap;gap:12px}
+  .stats{margin-left:0;width:100%;justify-content:space-between;gap:10px}
+  main{grid-template-columns:1fr}
+  .mapwrap{height:56vw;min-height:260px}
+  aside{border-left:0;border-top:1px solid var(--line)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><h1>TRIPWIRE</h1><span id="srv">—</span></div>
+    <div class="live" id="live"><i></i><span>CONNECTING</span></div>
+    <div class="range" id="range">
+      <button data-h="24">24H</button><button data-h="168" class="on">7D</button>
+      <button data-h="720">30D</button><button data-h="0">ALL</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sBans">0</b><small>Bans</small></div>
+      <div class="stat"><b id="sIps">0</b><small>Unique IPs</small></div>
+      <div class="stat"><b id="sCountries">0</b><small>Countries</small></div>
+      <div class="stat"><b id="sHour">0</b><small>Last hour</small></div>
+    </div>
+  </header>
+  <main>
+    <div class="mapwrap" id="wrap">
+      <svg id="map"></svg>
+      <div class="tip" id="tip"></div>
+      <div class="empty" id="empty"></div>
+    </div>
+    <aside>
+      <section><h2>Top countries</h2><div id="countries"></div></section>
+      <section><h2>Jails hit</h2><div id="jails"></div></section>
+      <section><h2>Top attackers</h2><div id="ips"></div></section>
+      <section><h2><span>Incoming</span><span id="feedCount"></span></h2><ul class="feed" id="feed"></ul></section>
+      <p class="credit"><a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a></p>
+    </aside>
+  </main>
+</div>
+<script src="/static/d3.min.js"></script>
+<script src="/static/topojson-client.min.js"></script>
+<script>
+(() => {
+  const events = [];
+  let lastId = 0, boot = null, home = null, rangeH = 168, firstLoad = true;
+  const $ = id => document.getElementById(id);
+  const svg = d3.select("#map");
+  const defs = svg.append("defs");
+  const gBase = svg.append("g"), gDots = svg.append("g"), gArcs = svg.append("g").style("pointer-events","none"), gHome = svg.append("g").style("pointer-events","none");
+  let projection, path, world;
+
+  const flag = cc => cc && cc.length === 2
+    ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 127397 + c.charCodeAt(0))) : "·";
+  const fmt = d3.format(",");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const timeStr = t => { const d = new Date(t*1000), now = Date.now();
+    return (now - d < 864e5) ? d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})
+                             : d.toLocaleDateString([], {month:"short",day:"numeric"}); };
+
+  function layout() {
+    const w = $("wrap").clientWidth, h = $("wrap").clientHeight;
+    svg.attr("viewBox", `0 0 ${w} ${h}`);
+    projection = d3.geoNaturalEarth1().fitExtent([[10,10],[w-10,h-10]], {type:"Sphere"});
+    path = d3.geoPath(projection);
+    gBase.selectAll("*").remove();
+    gBase.append("path").attr("class","sphere").attr("d", path({type:"Sphere"}));
+    gBase.append("path").attr("class","graticule").attr("d", path(d3.geoGraticule10()));
+    if (world) gBase.append("path").attr("class","land").attr("d", path(world));
+    drawHome(); drawDots();
+  }
+
+  function drawHome() {
+    gHome.selectAll("*").remove();
+    if (!home || !projection) return;
+    const [x,y] = projection([home.lon, home.lat]);
+    for (let i = 0; i < 3; i++) {
+      gHome.append("circle").attr("class","home-ring").attr("cx",x).attr("cy",y).attr("r",4)
+        .append("animate").attr("attributeName","r").attr("from",4).attr("to",26)
+        .attr("dur","3s").attr("begin",`${i}s`).attr("repeatCount","indefinite");
+      gHome.select("circle:last-child").append("animate").attr("attributeName","opacity")
+        .attr("from",.9).attr("to",0).attr("dur","3s").attr("begin",`${i}s`).attr("repeatCount","indefinite");
+    }
+    gHome.append("circle").attr("class","home-core").attr("cx",x).attr("cy",y).attr("r",4);
+    gHome.append("text").attr("class","homelabel").attr("x",x+10).attr("y",y-10)
+      .text((home.label || "SERVER").toUpperCase());
+  }
+
+  function inRange() {
+    if (!rangeH) return events;
+    const cut = Date.now()/1000 - rangeH*3600;
+    let lo = 0, hi = events.length;
+    while (lo < hi) { const m = (lo+hi)>>1; events[m].t < cut ? lo = m+1 : hi = m; }
+    return events.slice(lo);
+  }
+
+  function drawDots() {
+    if (!projection) return;
+    const groups = d3.rollups(inRange().filter(e => e.lat != null), v => v,
+      e => `${e.lat.toFixed(1)},${e.lon.toFixed(1)}`);
+    const data = groups.map(([k, v]) => ({k, v, n: v.length, e: v[v.length-1]}));
+    const r = d3.scaleSqrt().domain([1, d3.max(data, d => d.n) || 1]).range([2.2, 16]);
+    gDots.selectAll("circle").data(data, d => d.k).join("circle")
+      .attr("class","dot")
+      .attr("cx", d => projection([d.e.lon, d.e.lat])[0])
+      .attr("cy", d => projection([d.e.lon, d.e.lat])[1])
+      .attr("r", d => r(d.n))
+      .sort((a,b) => b.n - a.n)
+      .on("mousemove", (ev, d) => {
+        const ips = d3.rollups(d.v, v => v.length, e => e.ip).sort((a,b) => b[1]-a[1]).slice(0,4);
+        const jails = [...new Set(d.v.map(e => e.jail))].slice(0,5).join(", ");
+        const place = [d.e.city, d.e.region, d.e.country].filter(Boolean).join(", ");
+        $("tip").innerHTML = `${flag(d.e.cc)} ${esc(place)}<br><b>${fmt(d.n)}</b> ban${d.n>1?"s":""} · ${esc(jails)}<br>`
+          + ips.map(([ip,n]) => `<span style="color:var(--dim)">${esc(ip)}</span> ×${n}`).join("<br>");
+        const b = $("wrap").getBoundingClientRect();
+        let x = ev.clientX - b.left + 14, y = ev.clientY - b.top + 14;
+        if (x > b.width - 270) x -= 290;
+        Object.assign($("tip").style, {display:"block", left:x+"px", top:y+"px"});
+      })
+      .on("mouseleave", () => $("tip").style.display = "none");
+  }
+
+  function fireArc(e, delay = 0) {
+    if (e.lat == null || !home || !projection) return;
+    const [x1,y1] = projection([e.lon, e.lat]), [x2,y2] = projection([home.lon, home.lat]);
+    const dx = x2-x1, dy = y2-y1, dist = Math.hypot(dx,dy);
+    if (dist < 2) return;
+    const lift = Math.min(dist*0.35, 180);
+    const cx = (x1+x2)/2 - dy/dist*lift*0.25, cy = (y1+y2)/2 - lift;
+    const d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
+    const id = "g" + e.id;
+    const g = defs.append("linearGradient").attr("id", id).attr("gradientUnits","userSpaceOnUse")
+      .attr("x1",x1).attr("y1",y1).attr("x2",x2).attr("y2",y2);
+    g.append("stop").attr("offset","0%").attr("stop-color","#ff4d5e").attr("stop-opacity",.15);
+    g.append("stop").attr("offset","100%").attr("stop-color","#ffb547");
+    const p = gArcs.append("path").attr("class","arc").attr("d",d).attr("stroke",`url(#${id})`).style("stroke", `url(#${id})`);
+    const len = p.node().getTotalLength();
+    p.attr("stroke-dasharray", `${len} ${len}`).attr("stroke-dashoffset", len)
+      .transition().delay(delay).duration(1100 + dist).ease(d3.easeCubicIn)
+      .attr("stroke-dashoffset", 0)
+      .on("end", () => {
+        gArcs.append("circle").attr("class","hit").attr("cx",x2).attr("cy",y2).attr("r",3)
+          .transition().duration(900).attr("r",22).style("opacity",0).remove();
+      })
+      .transition().duration(2200).style("opacity",0)
+      .on("end", () => { p.remove(); g.remove(); });
+    gArcs.append("circle").attr("cx",x1).attr("cy",y1).attr("r",0).attr("fill","#ff4d5e")
+      .transition().delay(delay).duration(250).attr("r",5).transition().duration(900).attr("r",0).remove();
+  }
+
+  function bars(el, rows, cls, label) {
+    const max = d3.max(rows, r => r[1]) || 1;
+    $(el).innerHTML = rows.map(r => `<div class="bar ${cls}">
+      <span class="flag">${label(r)[0]}</span><span class="name">${esc(label(r)[1])}</span><span class="n">${fmt(r[1])}</span>
+      <div class="track"><div class="fill" style="width:${(r[1]/max*100).toFixed(1)}%"></div></div></div>`).join("")
+      || `<div class="bar"><span></span><span class="name" style="color:var(--dim)">nothing yet</span></div>`;
+  }
+
+  function renderPanels() {
+    const ev = inRange(), now = Date.now()/1000;
+    $("sBans").textContent = fmt(ev.length);
+    $("sIps").textContent = fmt(new Set(ev.map(e => e.ip)).size);
+    $("sCountries").textContent = fmt(new Set(ev.filter(e => e.cc).map(e => e.cc)).size);
+    $("sHour").textContent = fmt(events.filter(e => e.t > now - 3600).length);
+    const names = {};
+    ev.forEach(e => { if (e.cc) names[e.cc] = e.country; });
+    bars("countries", d3.rollups(ev, v => v.length, e => e.cc || "").sort((a,b)=>b[1]-a[1]).slice(0,8), "",
+      r => r[0] ? [flag(r[0]), names[r[0]] || r[0]] : ["·", "Unknown / private"]);
+    bars("jails", d3.rollups(ev, v => v.length, e => e.jail).sort((a,b)=>b[1]-a[1]).slice(0,8), "jail",
+      r => ["›", r[0]]);
+    const ipInfo = {};
+    ev.forEach(e => ipInfo[e.ip] = e);
+    bars("ips", d3.rollups(ev, v => v.length, e => e.ip).sort((a,b)=>b[1]-a[1]).slice(0,6), "",
+      r => [flag(ipInfo[r[0]].cc), r[0]]);
+    $("empty").textContent = ev.length ? "" : (events.length ? "No bans in this time range" : "Waiting for fail2ban…");
+  }
+
+  function feedItem(e, isNew) {
+    const li = document.createElement("li");
+    if (isNew) li.className = "new";
+    const where = [e.city, e.country].filter(Boolean).join(", ") || "unknown location";
+    li.innerHTML = `<span class="t">${timeStr(e.t)}</span><span><span class="ip">${flag(e.cc)} ${esc(e.ip)}</span>
+      <span class="jl">${esc(e.jail)}</span></span><span class="where">${esc(where)}</span>`;
+    return li;
+  }
+
+  function addToFeed(list, isNew) {
+    const feed = $("feed");
+    list.forEach(e => feed.insertBefore(feedItem(e, isNew), feed.firstChild));
+    while (feed.children.length > 25) feed.lastChild.remove();
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch(`/api/events?after=${lastId}`, {cache:"no-store"});
+      const j = await r.json();
+      if (boot && j.boot !== boot) return location.reload();   // server restarted
+      boot = j.boot;
+      const fresh = j.events || [];
+      $("live").className = "live on"; $("live").querySelector("span").textContent = "LIVE";
+      if (fresh.length) {
+        events.push(...fresh);
+        lastId = fresh[fresh.length-1].id;
+        if (firstLoad) {
+          addToFeed(fresh.slice(-25), false);
+          fresh.slice(-30).forEach((e, i) => fireArc(e, i * 260));   // replay the latest few
+        } else {
+          addToFeed(fresh, true);
+          fresh.slice(-40).forEach((e, i) => fireArc(e, i * 180));
+        }
+        drawDots(); renderPanels();
+      } else if (firstLoad) renderPanels();
+      $("feedCount").textContent = fmt(events.length) + " total";
+      firstLoad = false;
+    } catch (err) {
+      $("live").className = "live"; $("live").querySelector("span").textContent = "OFFLINE";
+    }
+    setTimeout(poll, 3000);
+  }
+
+  $("range").addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    document.querySelectorAll("#range button").forEach(x => x.classList.toggle("on", x === b));
+    rangeH = +b.dataset.h; drawDots(); renderPanels();
+  });
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(layout, 150); });
+  setInterval(renderPanels, 60000);
+
+  Promise.all([
+    fetch("/api/config").then(r => r.json()),
+    fetch("/static/countries-110m.json").then(r => r.json()),
+  ]).then(([cfg, topo]) => {
+    home = cfg.home;
+    $("srv").textContent = (cfg.name || "") + (home.where ? " · " + home.where : "");
+    document.title = "Tripwire · " + (cfg.name || "");
+    world = topojson.feature(topo, topo.objects.land);
+    layout();
+    poll();
+  });
+})();
+</script>
+</body>
+</html>
