@@ -325,8 +325,20 @@ section{margin-bottom:22px}
   $("range").addEventListener("click", ev => {
     const b = ev.target.closest("button"); if (!b) return;
     document.querySelectorAll("#range button").forEach(x => x.classList.toggle("on", x === b));
-    rangeH = +b.dataset.h; drawDots(); renderPanels();
+    rangeH = +b.dataset.h; drawDots(); renderPanels(); replay();
   });
+  $("theme").addEventListener("click", () => setTimeout(replay, 50));
+
+  // Clear the lines on screen and replay a spread of attacks from the chosen time range.
+  function replay(count = 30) {
+    gArcs.selectAll("*").interrupt().remove();
+    defs.selectAll("linearGradient").remove();
+    const ev = inRange().filter(e => e.lat != null);
+    if (!ev.length) return;
+    const n = Math.min(count, ev.length), picks = [];
+    for (let i = 0; i < n; i++) picks.push(ev[Math.floor((i + 0.5) * ev.length / n)]);
+    picks.forEach((e, i) => fireArc(e, i * 140));
+  }
   let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(layout, 150); });
   setInterval(renderPanels, 60000);
 
