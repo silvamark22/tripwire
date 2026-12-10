@@ -81,6 +81,24 @@ section{margin-bottom:22px}
 .feed .where{color:var(--dim)}
 .credit{font-size:10px;margin:8px 0 0}
 .credit a{color:var(--dim);text-decoration:none}
+.tog{background:none;border:1px solid var(--glass-edge);border-radius:6px;color:var(--dim);font:11px var(--mono);
+  padding:6px 11px;cursor:pointer;letter-spacing:.1em}
+.tog.on{background:rgba(var(--a-rgb),.16);color:var(--neon);text-shadow:0 0 8px var(--glow)}
+#map.globe{cursor:grab}
+#map.globe:active{cursor:grabbing}
+.garc{fill:none;stroke:var(--arc-end);stroke-width:1.8;stroke-linecap:round}
+.ghead{fill:var(--arc-end)}
+.edge{position:fixed;inset:0;pointer-events:none;z-index:8}
+.edge.on{animation:edge 1.8s ease-out}
+@keyframes edge{0%{box-shadow:inset 0 0 120px 18px rgba(var(--k-rgb),.6)}100%{box-shadow:inset 0 0 0 0 rgba(var(--k-rgb),0)}}
+.alert{position:absolute;z-index:6;top:100px;left:calc((100% - 334px) / 2);transform:translate(-50%,-14px);opacity:0;
+  display:flex;align-items:center;gap:12px;padding:10px 18px;white-space:nowrap;pointer-events:none;
+  transition:opacity .35s,transform .35s;border-color:rgba(var(--k-rgb),.6);box-shadow:0 0 30px rgba(var(--k-rgb),.25)}
+.alert.show{opacity:1;transform:translate(-50%,0)}
+.alert .tag{font-weight:700;letter-spacing:.28em;color:var(--attack);text-shadow:0 0 10px rgba(var(--k-rgb),.8);animation:blink .8s infinite}
+.alert .ip{color:var(--neon-hi)}
+.alert .jl{color:var(--neon)}
+.alert .more{color:var(--dim)}
 @media (max-width:900px){
   html,body{overflow:auto;height:auto}
   .app{height:auto;min-height:100vh;padding:10px;display:flex;flex-direction:column;gap:10px}
@@ -88,6 +106,7 @@ section{margin-bottom:22px}
   header{position:relative;inset:auto;flex-wrap:wrap;gap:12px;order:1}
   .stats{margin-left:0;width:100%;justify-content:space-between;gap:10px}
   aside{position:relative;inset:auto;width:auto;order:3}
+  .alert{position:fixed;top:10px;left:50%;max-width:calc(100vw - 20px);overflow:hidden;text-overflow:ellipsis}
 }
 </style>
 </head>
@@ -103,6 +122,10 @@ section{margin-bottom:22px}
     <div class="range" id="theme" title="Colour theme">
       <button data-t="neon">NEON</button><button data-t="classic">CLASSIC</button>
     </div>
+    <div class="range" id="view" title="Map style">
+      <button data-v="map">MAP</button><button data-v="globe">GLOBE</button>
+    </div>
+    <button class="tog" id="sound" title="Radar ping when a live ban lands">SOUND OFF</button>
     <div class="stats">
       <div class="stat"><b id="sBans">0</b><small>Bans</small></div>
       <div class="stat"><b id="sIps">0</b><small>Unique IPs</small></div>
@@ -114,6 +137,7 @@ section{margin-bottom:22px}
       <svg id="map"></svg>
       <div class="tip glass" id="tip"></div>
       <div class="empty" id="empty"></div>
+      <div class="alert glass" id="alert"></div>
     </div>
     <aside class="glass">
       <section><h2>Top countries</h2><div id="countries"></div></section>
@@ -123,6 +147,7 @@ section{margin-bottom:22px}
       <p class="credit"><a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a></p>
     </aside>
 </div>
+<div class="edge" id="edge"></div>
 <script src="/static/d3.min.js"></script>
 <script src="/static/topojson-client.min.js"></script>
 <script>
@@ -147,6 +172,10 @@ section{margin-bottom:22px}
   const fm = glow.append("feMerge"); fm.append("feMergeNode").attr("in","b"); fm.append("feMergeNode").attr("in","SourceGraphic");
   const gBase = svg.append("g"), gDots = svg.append("g").attr("filter","url(#glow)"), gArcs = svg.append("g").attr("filter","url(#glow)").style("pointer-events","none"), gHome = svg.append("g").attr("filter","url(#glow)").style("pointer-events","none");
   let projection, path, world;
+  let mode = "map"; try { mode = localStorage.getItem("tripwire-view") || "map"; } catch (e) {}
+  const rot = [0, -20, 0];               // globe rotation
+  let lastTouch = 0, globeArcs = [], timer = null, lastFrame = 0;
+  const baseEls = {};
 
   const flag = cc => cc && cc.length === 2
     ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 127397 + c.charCodeAt(0))) : "·";
@@ -165,19 +194,37 @@ section{margin-bottom:22px}
       const right = w - document.querySelector("aside").offsetWidth - 40;
       box = [[24, top], [right, h - 18]];
     }
-    projection = d3.geoNaturalEarth1().fitExtent(box, {type:"Sphere"});
+    projection = mode === "globe"
+      ? d3.geoOrthographic().rotate(rot).fitExtent(shrink(box, 0.86), {type:"Sphere"}).clipAngle(90)
+      : d3.geoNaturalEarth1().fitExtent(box, {type:"Sphere"});
     path = d3.geoPath(projection);
+    svg.classed("globe", mode === "globe");
+    gDots.attr("filter", mode === "globe" ? null : "url(#glow)");
     gBase.selectAll("*").remove();
-    gBase.append("path").attr("class","sphere").attr("d", path({type:"Sphere"}));
-    gBase.append("path").attr("class","graticule").attr("d", path(d3.geoGraticule10()));
-    if (world) gBase.append("path").attr("class","land").attr("d", path(world));
-    drawHome(); drawDots();
+    baseEls.sphere = gBase.append("path").attr("class","sphere");
+    baseEls.grat = gBase.append("path").attr("class","graticule");
+    baseEls.land = gBase.append("path").attr("class","land");
+    drawBase(); drawHome(); drawDots();
+    if (mode === "globe" && !timer) { lastFrame = performance.now(); timer = d3.timer(globeFrame); }
+    if (mode !== "globe" && timer) { timer.stop(); timer = null; globeArcs = []; }
   }
+
+  function shrink([[x0,y0],[x1,y1]], k) {      // leave room for arcs to lift off the globe
+    const cx = (x0+x1)/2, cy = (y0+y1)/2;
+    return [[cx-(cx-x0)*k, cy-(cy-y0)*k], [cx+(x1-cx)*k, cy+(y1-cy)*k]];
+  }
+  function drawBase() {
+    baseEls.sphere.attr("d", path({type:"Sphere"}));
+    baseEls.grat.attr("d", path(d3.geoGraticule10()));
+    if (world) baseEls.land.attr("d", path(world));
+  }
+  const center = () => [-rot[0], -rot[1]];
+  const visible = ll => mode !== "globe" || d3.geoDistance(ll, center()) < Math.PI/2 - 0.02;
 
   function drawHome() {
     gHome.selectAll("*").remove();
     if (!home || !projection) return;
-    const [x,y] = projection([home.lon, home.lat]);
+    const x = 0, y = 0;
     for (let i = 0; i < 3; i++) {
       gHome.append("circle").attr("class","home-ring").attr("cx",x).attr("cy",y).attr("r",4)
         .append("animate").attr("attributeName","r").attr("from",4).attr("to",26)
@@ -188,6 +235,12 @@ section{margin-bottom:22px}
     gHome.append("circle").attr("class","home-core").attr("cx",x).attr("cy",y).attr("r",4);
     gHome.append("text").attr("class","homelabel").attr("x",x+10).attr("y",y-10)
       .text((home.label || "SERVER").toUpperCase());
+    placeHome();
+  }
+  function placeHome() {
+    if (!home || !projection) return;
+    const [x,y] = projection([home.lon, home.lat]);
+    gHome.attr("transform", `translate(${x},${y})`).style("display", visible([home.lon, home.lat]) ? null : "none");
   }
 
   function inRange() {
@@ -206,8 +259,6 @@ section{margin-bottom:22px}
     const r = d3.scaleSqrt().domain([1, d3.max(data, d => d.n) || 1]).range([2.2, 16]);
     gDots.selectAll("circle").data(data, d => d.k).join("circle")
       .attr("class","dot")
-      .attr("cx", d => projection([d.e.lon, d.e.lat])[0])
-      .attr("cy", d => projection([d.e.lon, d.e.lat])[1])
       .attr("r", d => r(d.n))
       .sort((a,b) => b.n - a.n)
       .on("mousemove", (ev, d) => {
@@ -222,10 +273,25 @@ section{margin-bottom:22px}
         Object.assign($("tip").style, {display:"block", left:x+"px", top:y+"px"});
       })
       .on("mouseleave", () => $("tip").style.display = "none");
+    placeDots();
+  }
+  function placeDots() {
+    gDots.selectAll("circle").each(function(d) {
+      const ll = [d.e.lon, d.e.lat], show = visible(ll), el = d3.select(this);
+      el.style("display", show ? null : "none");
+      if (show) { const [x,y] = projection(ll); el.attr("cx", x).attr("cy", y); }
+    });
   }
 
   function fireArc(e, delay = 0) {
     if (e.lat == null || !home || !projection) return;
+    if (mode === "globe") {
+      const angle = d3.geoDistance([e.lon, e.lat], [home.lon, home.lat]);
+      if (angle < 0.01) return;
+      globeArcs.push({e, start: performance.now() + delay, angle, dur: 1300 + angle * 700,
+        interp: d3.geoInterpolate([e.lon, e.lat], [home.lon, home.lat]), hit: false});
+      return;
+    }
     const [x1,y1] = projection([e.lon, e.lat]), [x2,y2] = projection([home.lon, home.lat]);
     const dx = x2-x1, dy = y2-y1, dist = Math.hypot(dx,dy);
     if (dist < 2) return;
@@ -310,6 +376,7 @@ section{margin-bottom:22px}
           fresh.slice(-30).forEach((e, i) => fireArc(e, i * 260));   // replay the latest few
         } else {
           addToFeed(fresh, true);
+          incoming(fresh);
           fresh.slice(-40).forEach((e, i) => fireArc(e, i * 180));
         }
         drawDots(); renderPanels();
@@ -320,6 +387,105 @@ section{margin-bottom:22px}
       $("live").className = "live"; $("live").querySelector("span").textContent = "OFFLINE";
     }
     setTimeout(poll, 3000);
+  }
+
+  // ----- globe animation -----
+  function globeFrame() {
+    const now = performance.now(), dt = Math.min(now - lastFrame, 64); lastFrame = now;
+    if (now - lastTouch > 4000) rot[0] = (rot[0] + dt * 0.006) % 360;
+    projection.rotate(rot);
+    drawBase(); placeDots(); placeHome();
+    const [cx, cy] = projection.translate();
+    const arcs = [], heads = [];
+    globeArcs = globeArcs.filter(a => {
+      const t = (now - a.start) / a.dur;
+      if (t < 0) return true;
+      const fade = t > 1 ? 1 - (t - 1) * 1.4 : 1;
+      if (fade <= 0) return false;
+      const t1 = Math.min(t, 1), t0 = Math.max(0, t1 - 0.5), lift = 0.03 + a.angle * 0.055;
+      let d = "", pen = false, last = null;
+      for (let i = 0; i <= 28; i++) {
+        const tt = t0 + (t1 - t0) * i / 28, ll = a.interp(tt);
+        if (!visible(ll)) { pen = false; continue; }
+        const [x, y] = projection(ll), R = projection.scale(), r0 = Math.hypot(x - cx, y - cy) || 1;
+        const r = Math.min(r0 * (1 + lift * Math.sin(Math.PI * tt)), Math.max(r0, R * 1.12));  // stay close to the rim
+        last = [cx + (x - cx) * r / r0, cy + (y - cy) * r / r0];
+        d += (pen ? "L" : "M") + last[0].toFixed(1) + "," + last[1].toFixed(1); pen = true;
+      }
+      if (d) arcs.push({d, o: fade, id: a.e.id});
+      if (t < 1 && last && t1 === t) heads.push({x: last[0], y: last[1], id: a.e.id});
+      if (t >= 1 && !a.hit) {
+        a.hit = true;
+        if (visible([home.lon, home.lat])) {
+          const [hx, hy] = projection([home.lon, home.lat]);
+          gArcs.append("circle").attr("class","hit").attr("cx",hx).attr("cy",hy).attr("r",3)
+            .transition().duration(900).attr("r",22).style("opacity",0).remove();
+        }
+      }
+      return true;
+    });
+    gArcs.selectAll("path.garc").data(arcs, d => d.id).join("path").attr("class","garc")
+      .attr("d", d => d.d).style("opacity", d => d.o);
+    gArcs.selectAll("circle.ghead").data(heads, d => d.id).join("circle").attr("class","ghead")
+      .attr("r", 2.6).attr("cx", d => d.x).attr("cy", d => d.y);
+  }
+  svg.call(d3.drag()
+    .filter(ev => mode === "globe" && !ev.button)
+    .on("drag", ev => {
+      lastTouch = performance.now();
+      const k = 90 / (projection.scale() || 200);
+      rot[0] += ev.dx * k * 0.9;
+      rot[1] = Math.max(-70, Math.min(70, rot[1] - ev.dy * k * 0.9));
+    }));
+  function setView(v) {
+    mode = v === "globe" ? "globe" : "map";
+    document.querySelectorAll("#view button").forEach(b => b.classList.toggle("on", b.dataset.v === mode));
+    try { localStorage.setItem("tripwire-view", mode); } catch (e) {}
+    if (mode === "globe" && home) { rot[0] = -home.lon - 40; rot[1] = -Math.max(-40, Math.min(40, home.lat * 0.6)); }
+  }
+  $("view").addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b || b.dataset.v === mode) return;
+    setView(b.dataset.v); gArcs.selectAll("*").interrupt().remove(); layout(); replay();
+  });
+
+  // ----- incoming alert -----
+  let soundOn = false, audio = null, lastPing = 0, alertTimer = null;
+  try { soundOn = localStorage.getItem("tripwire-sound") === "on"; } catch (e) {}
+  function showSound() { $("sound").textContent = soundOn ? "SOUND ON" : "SOUND OFF"; $("sound").classList.toggle("on", soundOn); }
+  showSound();
+  $("sound").addEventListener("click", () => {
+    soundOn = !soundOn; showSound();
+    try { localStorage.setItem("tripwire-sound", soundOn ? "on" : "off"); } catch (e) {}
+    if (soundOn) { ensureAudio(); ping(); }
+  });
+  function ensureAudio() {
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  }
+  document.addEventListener("pointerdown", () => { if (soundOn) ensureAudio(); }, {once: true});
+  function ping() {
+    if (!soundOn || !audio || performance.now() - lastPing < 1500) return;
+    lastPing = performance.now();
+    const t = audio.currentTime;
+    [[0, .22], [.28, .07]].forEach(([off, vol]) => {     // ping plus a faint echo
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(1500, t + off); o.frequency.exponentialRampToValueAtTime(820, t + off + .35);
+      g.gain.setValueAtTime(0.0001, t + off); g.gain.exponentialRampToValueAtTime(vol, t + off + .015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + off + .9);
+      o.connect(g).connect(audio.destination); o.start(t + off); o.stop(t + off + 1);
+    });
+  }
+  function incoming(list) {
+    const recent = list.filter(e => e.t > Date.now()/1000 - 300);   // ignore catch-up after sleep
+    if (!recent.length) return;
+    const e = recent[recent.length - 1];
+    const where = [e.city, e.country].filter(Boolean).join(", ") || "unknown location";
+    $("alert").innerHTML = `<span class="tag">INCOMING</span><span>${flag(e.cc)} <span class="ip">${esc(e.ip)}</span></span>`
+      + `<span>${esc(where)}</span><span class="jl">→ ${esc(e.jail)}</span>`
+      + (recent.length > 1 ? `<span class="more">+${recent.length - 1} more</span>` : "");
+    $("alert").classList.add("show");
+    clearTimeout(alertTimer); alertTimer = setTimeout(() => $("alert").classList.remove("show"), 5000);
+    const edge = $("edge"); edge.classList.remove("on"); void edge.offsetWidth; edge.classList.add("on");
+    ping();
   }
 
   $("range").addEventListener("click", ev => {
@@ -333,6 +499,7 @@ section{margin-bottom:22px}
   function replay(count = 30) {
     gArcs.selectAll("*").interrupt().remove();
     defs.selectAll("linearGradient").remove();
+    globeArcs = [];
     const ev = inRange().filter(e => e.lat != null);
     if (!ev.length) return;
     const n = Math.min(count, ev.length), picks = [];
@@ -350,6 +517,7 @@ section{margin-bottom:22px}
     $("srv").textContent = (cfg.name || "") + (home.where ? " · " + home.where : "");
     document.title = "Tripwire · " + (cfg.name || "");
     world = topojson.feature(topo, topo.objects.land);
+    setView(mode);
     layout();
     poll();
   });
