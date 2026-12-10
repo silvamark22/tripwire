@@ -10,7 +10,10 @@ attacker to your server on a world map.
 - Python standard library only. The map libraries ship in `static/`, so the page needs no CDN
 - Listens on your **Tailscale** address only, and runs as a locked-down systemd service
 
-## Install (Fedora)
+## Install (Red Hat / Fedora based distros)
+
+Works on Fedora, RHEL, Rocky Linux, AlmaLinux and CentOS Stream 9 or newer.
+It needs systemd, Python 3.7+, fail2ban and Tailscale.
 
 ```bash
 git clone https://github.com/silvamark22/tripwire.git
