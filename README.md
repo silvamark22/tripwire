@@ -1,8 +1,27 @@
 # Tripwire
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-39ff14.svg)](LICENSE)
+![Python 3.7+](https://img.shields.io/badge/python-3.7%2B-39ff14.svg)
+![Fedora / RHEL](https://img.shields.io/badge/distro-Fedora%20%7C%20RHEL-39ff14.svg)
+![Last commit](https://img.shields.io/github/last-commit/silvamark22/tripwire?color=39ff14)
+
 A live attack map for servers running **fail2ban**. Every time fail2ban bans
 someone, Tripwire looks up where the IP lives and draws a line from the
 attacker to your server on a world map.
+
+![Tripwire showing live bans landing on the map](docs/tripwire-live.gif)
+
+## Screenshots
+
+| Neon map | Globe view |
+|---|---|
+| ![Neon map view](docs/map-neon.png) | ![Globe view](docs/globe-neon.png) |
+| **Classic theme** | **On a phone** |
+| ![Classic colour theme](docs/map-classic.png) | <img src="docs/phone.png" alt="Phone layout" width="260"> |
+
+<sub>Screenshots use made-up demo data. The IPs are from the reserved documentation ranges, not real attackers.</sub>
+
+## Features
 
 - Reads `/var/log/fail2ban.log`, including rotated copies, so you see your history straight away
 - GeoIP lookups happen on the server with the free [DB-IP Lite](https://db-ip.com) database, refreshed monthly. No lookups are sent anywhere
@@ -48,3 +67,7 @@ sudo systemctl daemon-reload
 ```
 
 IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
